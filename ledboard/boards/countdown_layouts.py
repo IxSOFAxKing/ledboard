@@ -81,9 +81,15 @@ def _is_today(g):
     return bool(g.get("start")) and g["start"].astimezone().date() == datetime.now().astimezone().date()
 
 
-def _info_line(g, side, other, t):
+def network(board, g):
+    """The game's TV network ('FOX'), or '' when there's none or 'Show the TV network' is off."""
+    cfg = getattr(board, "cfg", {}) or {}
+    return (g.get("network") or "").upper() if cfg.get("show_network", True) else ""
+
+
+def _info_line(board, g, side, other, t):
     items = [x for x in (_when(g), _vs(g, side, other), (g.get("note") or "").upper(),
-                         (g.get("series") or "").upper(), (g.get("network") or "").upper()) if x]
+                         (g.get("series") or "").upper(), network(board, g)) if x]
     return items[int(t // 3) % len(items)] if items else ""
 
 
@@ -156,7 +162,7 @@ def render_flip(board, c, g, fav, t, team_color):
         for i, lab in enumerate(labels):
             gx = x + i * 24
             c.text_centered(18, lab, "4x6", GRAY, gx, gx + 19)
-    _draw_info(board, c, g, _info_line(g, side, other, t), x0, x1, H - 7,
+    _draw_info(board, c, g, _info_line(board, g, side, other, t), x0, x1, H - 7,
                team_color(me) if int(t // 3) % 3 == 1 else GRAY, t=t)
 
 
@@ -183,7 +189,7 @@ def render_ticket(board, c, g, fav, t, team_color):
         local = g["start"].astimezone()
         c.text(5, 17, local.strftime("%a %b %-d").upper(), "4x6", WHITE)
         c.text(5, 24, local.strftime("%-I:%M %p").replace(":00", ""), "4x6", GRAY)
-    net = (g.get("network") or "").upper()
+    net = network(board, g)
     if net:
         logo = board._network_logo(g, net) if hasattr(board, "_network_logo") else None
         if logo is not None:
@@ -226,8 +232,8 @@ def render_matchup(board, c, g, fav, t, team_color):
     cd = "TBD" if secs is None else _short_countdown(secs)
     font = "7x13B" if c.text_width(cd, "7x13B") <= px1 - px0 - 2 else "6x10"
     c.text_centered(9, cd, font, YELLOW if secs is not None and secs < 86400 else WHITE, px0, px1 + 1)
-    _draw_info(board, c, g, _when(g, "%a %-I:%M%p") if int(t // 3) % 2 == 0 or not g.get("network")
-               else (g.get("network") or "").upper(), px0, px1 + 1, H - 8, WHITE, font="4x6", t=t)
+    _draw_info(board, c, g, _when(g, "%a %-I:%M%p") if int(t // 3) % 2 == 0 or not network(board, g)
+               else network(board, g), px0, px1 + 1, H - 8, WHITE, font="4x6", t=t)
 
 
 def render_road(board, c, g, fav, t, team_color):
@@ -263,7 +269,11 @@ def render_road(board, c, g, fav, t, team_color):
         txt = (f"{d}D {h}H {m}M" if d else f"{h}H {m:02d}M") + f" TO {KICKOFF.get(sport, 'GAME TIME')}"
     else:
         txt = "TIME TBD"
-    c.text_centered(H - 7, txt, "5x7", WHITE if secs is None or secs > 86400 else YELLOW)
+    net = network(board, g)
+    if net and int(t // 3) % 3 == 2:
+        _draw_info(board, c, g, "ON " + net if board._network_logo(g, net) is None else net, 0, W, H - 7, WHITE, t=t)
+    else:
+        c.text_centered(H - 7, txt, "5x7", WHITE if secs is None or secs > 86400 else YELLOW)
 
 
 def render_hype(board, c, g, fav, t, team_color):
@@ -288,7 +298,7 @@ def render_hype(board, c, g, fav, t, team_color):
     else:
         line = "STARTING"
     c.text_centered(14, line, "5x7", WHITE, x0, x1)
-    items = [_when(g, "%-I:%M%p"), _vs(g, side, other)] + ([(g.get("network") or "").upper()] if g.get("network") else [])
+    items = [_when(g, "%-I:%M%p"), _vs(g, side, other)] + ([network(board, g)] if network(board, g) else [])
     _draw_info(board, c, g, items[int(t // 3) % len(items)], x0, x1, H - 8, team_color(me), t=t)
 
 
@@ -323,7 +333,15 @@ def render_bulbs(board, c, g, fav, t, team_color):
     c.draw.rectangle((0, 0, W - 1, H - 1), outline=(70, 50, 20))
     c.paste(small_logo(board, me, 12, opp), 2, 2)
     c.paste(small_logo(board, opp, 12, me), W - 14, 2)
-    c.text_centered(3, f"{me['abbr']} {'@' if side == 'away' else 'VS'} {opp['abbr']}", "4x6", AMBER, 16, W - 16)
+    net = network(board, g)
+    if net and int(t // 3) % 2 == 1:
+        logo = board._network_logo(g, net) if hasattr(board, "_network_logo") else None
+        if logo is not None and logo.height <= 8:
+            c.paste(logo, (W - logo.width) // 2, 1)
+        else:
+            c.text_centered(3, "ON " + net, "4x6", AMBER, 16, W - 16)
+    else:
+        c.text_centered(3, f"{me['abbr']} {'@' if side == 'away' else 'VS'} {opp['abbr']}", "4x6", AMBER, 16, W - 16)
     secs = _secs(g)
     off = (22, 14, 4)
     if secs is None:
@@ -377,7 +395,11 @@ def render_calendar(board, c, g, fav, t, team_color):
         d, rem = divmod(secs, 86400)
         txt = ("TODAY" if _is_today(g) else "TOMORROW" if d < 2 and _days_until(g) == 1 else f"IN {_days_until(g)} DAYS")
         c.text(x0, 12, txt, "5x7", YELLOW if d < 1 else WHITE)
-    c.text(x0, H - 8, _when(g, "%-I:%M %p"), "5x7", GRAY)
+    net = network(board, g)
+    if net and int(t // 3) % 2 == 1:
+        _draw_info(board, c, g, net, x0, W - 24, H - 8, GRAY, t=t)
+    else:
+        c.text(x0, H - 8, _when(g, "%-I:%M %p"), "5x7", GRAY)
 
 
 def _days_until(g):
@@ -410,7 +432,7 @@ def render_ring(board, c, g, fav, t, team_color):
     cd = "TBD" if secs is None else _short_countdown(secs)
     c.text(x0, 12, cd, "7x13B" if c.text_width(cd, "7x13B") < W - x0 else "6x10",
            YELLOW if secs is not None and secs < 86400 else WHITE)
-    items = [x for x in (_when(g, "%a %-I:%M%p"), (g.get("note") or "").upper(), (g.get("network") or "").upper()) if x]
+    items = [x for x in (_when(g, "%a %-I:%M%p"), (g.get("note") or "").upper(), network(board, g)) if x]
     if items:
         _draw_info(board, c, g, items[int(t // 3) % len(items)], x0, W, H - 6, GRAY, font="4x6", t=t)
 
@@ -430,7 +452,11 @@ def render_minimal(board, c, g, fav, t, team_color):
         big = f"{d}D {h:02d}H" if d else f"{h}:{m:02d}:{s_:02d}"
     font = "10x20" if c.text_width(big, "10x20") <= W - 4 else "7x13B"
     c.text_centered(2, big, font, WHITE if secs is None or secs > 86400 else YELLOW)
-    c.text_centered(H - 10, f"{g['away']['abbr']} @ {g['home']['abbr']} · {_when(g, '%a %-I:%M%p')}", "4x6", GRAY)
+    net = network(board, g)
+    if net and int(t // 3) % 2 == 1:
+        _draw_info(board, c, g, net, 0, W, H - 10, GRAY, font="4x6", t=t)
+    else:
+        c.text_centered(H - 10, f"{g['away']['abbr']} @ {g['home']['abbr']} · {_when(g, '%a %-I:%M%p')}", "4x6", GRAY)
 
 
 RENDERERS = {"flip": render_flip, "ticket": render_ticket, "matchup": render_matchup, "road": render_road,

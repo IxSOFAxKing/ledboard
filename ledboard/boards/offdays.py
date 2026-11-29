@@ -260,6 +260,7 @@ def countdown_text(start):
 
 
 def render_next_game(board, c, g, fav, t, team_color):
+    from .countdown_layouts import network
     from .football_layouts import logo_fit
     W, H = c.width, c.height
     side = "home" if g["home"]["abbr"].upper() == fav else "away"
@@ -281,7 +282,7 @@ def render_next_game(board, c, g, fav, t, team_color):
         when = ""
     vs = ("@ " if side == "away" else "VS ") + opp["abbr"]
     info = [x for x in (when, vs, (g.get("note") or "").upper(), (g.get("series") or "").upper(),
-                        (g.get("network") or "").upper()) if x]
+                        network(board, g)) if x]
     text = info[int(t // 3) % len(info)] if info else ""
     logo = board._network_logo(g, text) if hasattr(board, "_network_logo") else None
     if logo is not None:
