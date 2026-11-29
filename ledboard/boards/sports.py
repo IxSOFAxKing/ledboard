@@ -951,8 +951,48 @@ class LeagueBoard(Board):
             self._next_forced = time.time()
             self._offday_at = 0
         self._update_offdays()
+        for ng in list(self.next_games.values()):
+            if not ng.get("network"):
+                self._fill_network(ng)
 
     OFFDAY_REFRESH = 3 * 3600
+
+    def _fill_network(self, g):
+        """The next-game countdown's TV network. A team's season schedule often leaves it out (the NFL adds
+        it a week or two ahead, and flexes games), while the scoreboard for that day has it: take it from
+        the games on the board, or from ESPN's scoreboard for the game's date (checked at most hourly)."""
+        if g.get("network") or g.get("preview"):
+            return
+        abbrs = {g["home"]["abbr"].upper(), g["away"]["abbr"].upper()}
+
+        def same(x):
+            return x["id"] == g["id"] or {x["home"]["abbr"].upper(), x["away"]["abbr"].upper()} == abbrs
+
+        for x in self.games:
+            if same(x) and x.get("network"):
+                g["network"] = x["network"]
+                return
+        if not g.get("start"):
+            return
+        cache = self.__dict__.setdefault("_net_lookup", {})
+        days = {g["start"].astimezone().date(), g["start"].astimezone(timezone.utc).date()}
+        for day in sorted(days):
+            key = f"{day:%Y%m%d}"
+            hit = cache.get(key)
+            if not hit or time.time() - hit[0] > 3600:
+                try:
+                    events = self._scoreboard({"limit": 300, "dates": key})
+                except Exception as e:
+                    log.debug("[%s] scoreboard for %s unavailable: %s", self.name, key, e)
+                    events = []
+                hit = cache[key] = (time.time(), [x for x in (parse_event(ev, self.league) for ev in events) if x])
+                if len(cache) > 20:
+                    cache.pop(next(iter(cache)))
+            for x in hit[1]:
+                if same(x) and x.get("network"):
+                    g["network"] = x["network"]
+                    log.info("[%s] next game %s: network %s from the scoreboard", self.name, g["id"], x["network"])
+                    return
 
     def _update_offdays(self):
         """Schedules (next game) and standings, refreshed every few hours; failures never break scores."""
@@ -997,6 +1037,7 @@ class LeagueBoard(Board):
                     for side in ("home", "away"):
                         _fill_team(g[side], teams)       # team schedules carry no colors (or sometimes logos)
                         self._load_logo(g[side])
+                    self._fill_network(g)
                     found[fav] = g
             self.next_games = found
             self.next_game_problems = problems
