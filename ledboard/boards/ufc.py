@@ -1559,7 +1559,11 @@ class UFCBoard(Board):
         txt = countdown_text(secs)
         font = "7x13B" if c.text_width(txt, "7x13B") <= W - 2 else "6x10"
         c.text_centered(9, txt, font, WHITE)
-        c.scroll_text(1, W - 1, H - 7, head, "5x7", scale(WHITE, 0.7), t, align="center")
+        items = [(head, scale(WHITE, 0.7))]
+        if self.cfg.get("show_network", True) and e["networks"]:
+            items.append((e["networks"][0].upper(), (150, 200, 255)))
+        text, col, tt = self._cycle(c, items, t, W - 2, "5x7")
+        c.scroll_text(1, W - 1, H - 7, text, "5x7", col, tt, align="center", pause=0.5)
 
     def _matchup_parts(self, e):
         """[(text, color)]: red corner name, VS, blue corner name, for the main event."""
@@ -1651,6 +1655,8 @@ class UFCBoard(Board):
         self._draw_logo(c, e, 0, 0, 20, 8)
         when = when_text(target)
         items = [(short + " · " + when, GOLD), ("".join(p for p, _ in self._matchup_parts(e)), WHITE)]
+        if self.cfg.get("show_network", True) and e["networks"]:
+            items.append(("ON " + e["networks"][0].upper(), (150, 200, 255)))
         text, col, tt = self._cycle(c, items, t, W - 23)
         c.scroll_text(23, W, 1, text, "4x6", col, tt, pause=0.5)
         secs = max(0, int(secs))
