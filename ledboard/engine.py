@@ -242,6 +242,11 @@ class Engine:
         names = [n for n, _ in cands]
         if self.cur and not force_next_board:
             name, slides, idx, _ = self.cur
+            # after a celebration: its recap, then the board's screens it was queued with (even when the
+            # board is only part of a scroll run or the ticker, so not listed under its own name)
+            if _is_intro(slides[idx]) and idx + 1 < len(slides):
+                self.cur = (name, slides, idx + 1, now)
+                return
             if name in names and idx + 1 < len(slides):
                 fresh = dict(cands)[name]
                 # keep going through the snapshot, but skip slides that vanished
@@ -260,6 +265,29 @@ class Engine:
         name, slides = cands[start]
         self.cur = (name, self._with_intro(self.boards[name], slides) if name in self.boards else slides, 0, now)
         self._at_boundary = True
+
+    def _play_waiting_intros(self):
+        """A scoring celebration (or UFC winner) plays right away, whatever is on screen: in normal rotation,
+        scroll mode, a run of back-to-back scroll boards or the ticker. Then that board's own screens follow."""
+        if self.paused:
+            return False
+        for name in self.cfg["rotation"]:
+            b = self.boards.get(name)
+            if not (b and b.enabled and getattr(b, "has_intro", lambda: False)()):
+                continue
+            intro = b.intro_slides()
+            if not intro:
+                continue
+            try:
+                rest = self._jump_slides(name, b)
+            except Exception:
+                rest = [None]
+            self.cur = (name, list(intro) + list(rest), 0, time.monotonic())
+            self.overlay = None
+            self._at_boundary = True
+            log.info("playing %d celebration screen(s) from %s", len(intro), name)
+            return True
+        return False
 
     @staticmethod
     def _with_intro(board, slides):
@@ -424,6 +452,8 @@ class Engine:
             return
         if _is_intro(slides[idx]):
             return                      # an intro (celebration) plays to the end regardless
+        if self._play_waiting_intros():
+            return
         if isinstance(slides[idx], (ScrollSlide, ChainSlide)) and not takeover:
             # a ticker runs to its end (its boards may be part of a chain, so they're not always listed
             # under their own name); only cut it when its first board has nothing left to show

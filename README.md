@@ -247,7 +247,7 @@ Match stats and events come from ESPN when it provides them. If it doesn't, thos
 - They use your favorite teams, with real team colors and logos from ESPN's teams list.
 - Preview games ignore your filters, and never trigger takeover or celebrations.
 
-**Scoring celebrations.** When one of your **favorite teams** scores, the league's board plays an animation the next time it comes up in the rotation, then shows its games as usual:
+**Scoring celebrations.** When one of your **favorite teams** scores, the animation plays right away (within a second), whatever is on screen: normal rotation, scroll mode, a run of back-to-back scroll boards, or the ticker. Then the scoring play recap, then that league's games, and the rotation carries on:
 
 | Sport | Celebrated | Animation |
 |---|---|---|

@@ -1056,6 +1056,10 @@ class LeagueBoard(Board):
             self.pending = self.pending[-6:]
         log.info("[%s] queued %s celebration for %s", self.name, kind, g[side]["abbr"])
 
+    def has_intro(self):
+        """Is a celebration waiting? (the engine then plays it right away)"""
+        return bool(self.pending)
+
     def intro_slides(self):
         """Celebrations to play before this board's games (consumed when taken)."""
         with self._cel_lock:

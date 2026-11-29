@@ -997,6 +997,10 @@ class UFCBoard(Board):
                     out.append(f"fight:{e['id']}:{f['id']}")
         return out
 
+    def has_intro(self):
+        """Is a celebration waiting? (the engine then plays it right away)"""
+        return bool(self.pending)
+
     def intro_slides(self):
         with self._lock:
             fresh = [x for x in self.pending if time.time() - x.created < 30 * 60]
